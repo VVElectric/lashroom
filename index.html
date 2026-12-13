@@ -50,7 +50,59 @@ function toggleAvailabilityStrike(id,dateValue,time){const set=availabilitySets.
 function renderAvailabilityManual(set){const el=document.querySelector('#availabilityManual');if(!el)return;el.innerHTML='<h3>Ручне закреслення</h3><p style="font-size:13px;color:#718064">Ці позначки діють лише на цьому зображенні й не змінюють записи клієнток.</p>'+set.days.map(entry=>'<article style="padding:10px;margin:8px 0"><b>'+esc(entry.date.split('-').reverse().join('.'))+'</b>'+entry.times.map(time=>{const manual=!!(set.manualCrossed&&set.manualCrossed[availabilityKey(entry.date,time)]);const occupied=availabilityOccupied(entry.date,time);return '<div style="display:flex;justify-content:space-between;align-items:center;gap:8px;margin-top:8px"><span>'+esc(time)+(occupied?' · зайнято за записами':'')+(manual?' · вручну закреслено':'')+'</span><button type="button" data-set="'+esc(set.id)+'" data-date="'+esc(entry.date)+'" data-time="'+esc(time)+'" onclick="toggleAvailabilityStrikeFromButton(this)">'+(manual?'Повернути':'Закреслити')+'</button></div>'}).join('')+'</article>').join('')}
 function toggleAvailabilityStrikeFromButton(button){toggleAvailabilityStrike(button.dataset.set,button.dataset.date,button.dataset.time)}
 async function downloadAvailabilityImage(){const canvas=document.querySelector('#availabilityCanvas');if(!canvas||!canvas.width){alert('Спочатку дочекайся завантаження фото.');return}const preview=window.open('about:blank','_blank');try{const blob=await new Promise((resolve,reject)=>canvas.toBlob(b=>b?resolve(b):reject(Error('Не вдалося сформувати файл')),'image/png'));const file=new File([blob],'vilni-vikoncya.png',{type:'image/png'});if(navigator.share&&navigator.canShare&&navigator.canShare({files:[file]})){try{await navigator.share({files:[file],title:'Вільні віконця'});if(preview)preview.close();return}catch(e){if(e&&e.name==='AbortError'){if(preview)preview.close();return}}}const url=URL.createObjectURL(blob);if(preview){preview.location.href=url;preview.document.title='Вільні віконця — натисни й утримуй фото, щоб зберегти';}else{const a=document.createElement('a');a.href=url;a.download='vilni-vikoncya.png';a.target='_blank';document.body.append(a);a.click();a.remove()}setTimeout(()=>URL.revokeObjectURL(url),60000)}catch(e){if(preview)preview.close();alert('Не вдалося підготувати фото: '+(e.message||e))}}
-async function drawAvailabilityImage(set){const canvas=document.querySelector('#availabilityCanvas');if(!canvas)return;const ctx=canvas.getContext('2d');const bg=new Image();bg.src=new URL('./availability-template.webp',document.baseURI).href+'?v=18';try{await new Promise((resolve,reject)=>{bg.onload=resolve;bg.onerror=()=>reject(Error('Файл шаблону недоступний'))})}catch(e){const status=document.querySelector('#availabilityImage');if(status)status.insertAdjacentHTML('afterbegin','<p style="color:#a33">Не вдалося завантажити оригінальний шаблон. Перевір інтернет і онови сторінку.</p>');return}const scale=2;canvas.width=1080;canvas.height=1920;canvas.style.width='100%';canvas.style.height='auto';ctx.setTransform(scale,0,0,scale,0,0);ctx.imageSmoothingEnabled=true;ctx.imageSmoothingQuality='high';ctx.drawImage(bg,0,0,540,960);const days=set.days.slice(0,5);const ys=[297,430,565,700,835];const dateX=96;const timeXs=[150,270,390];ctx.fillStyle='#fff';ctx.strokeStyle='#fff';ctx.textAlign='center';ctx.textBaseline='middle';days.forEach((entry,index)=>{const y=ys[index];const d=new Date(entry.date+'T12:00:00');const label=String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');ctx.font='600 26px Arial,sans-serif';ctx.fillText(label,dateX,y+9);entry.times.slice(0,3).forEach((time,i)=>{const x=timeXs[i];ctx.font='600 25px Arial,sans-serif';ctx.fillText(time,x,y-8);const key=availabilityKey(entry.date,time);if(availabilityOccupied(entry.date,time)||!!(set.manualCrossed&&set.manualCrossed[key])){const width=ctx.measureText(time).width+8;ctx.beginPath();ctx.lineWidth=1.7;ctx.moveTo(x-width/2,y-16);ctx.lineTo(x+width/2,y-16);ctx.stroke()}})})}
+async function drawAvailabilityImage(set){
+ const canvas=document.querySelector('#availabilityCanvas');
+ if(!canvas)return;
+ const ctx=canvas.getContext('2d');
+ const bg=new Image();
+ bg.src=new URL('./availability-template.webp',document.baseURI).href+'?v=20';
+ try{
+  await new Promise((resolve,reject)=>{bg.onload=resolve;bg.onerror=()=>reject(Error('Файл шаблону недоступний'))});
+ }catch(e){
+  const status=document.querySelector('#availabilityImage');
+  if(status)status.insertAdjacentHTML('afterbegin','<p style="color:#a33">Не вдалося завантажити оригінальний шаблон. Перевір інтернет і онови сторінку.</p>');
+  return;
+ }
+ const baseW=540,baseH=960,scale=4;
+ canvas.width=2160;
+ canvas.height=3840;
+ canvas.style.width='100%';
+ canvas.style.height='auto';
+ ctx.setTransform(scale,0,0,scale,0,0);
+ ctx.imageSmoothingEnabled=true;
+ ctx.imageSmoothingQuality='high';
+ ctx.drawImage(bg,0,0,baseW,baseH);
+ const days=set.days.slice(0,5);
+ // Координати прив'язані до центрів кіл і ліній саме цього шаблону.
+ const rowYs=[300,432,565,705,846];
+ const dateX=94;
+ const timeXs=[205,305,405];
+ ctx.fillStyle='#fff';
+ ctx.strokeStyle='#fff';
+ ctx.textAlign='center';
+ ctx.textBaseline='middle';
+ days.forEach((entry,index)=>{
+  const y=rowYs[index];
+  const d=new Date(entry.date+'T12:00:00');
+  const label=String(d.getDate()).padStart(2,'0')+'/'+String(d.getMonth()+1).padStart(2,'0');
+  ctx.font='600 25px Arial,sans-serif';
+  ctx.fillText(label,dateX,y);
+  entry.times.slice(0,3).forEach((time,i)=>{
+   const x=timeXs[i];
+   ctx.font='600 24px Arial,sans-serif';
+   ctx.fillText(time,x,y-9);
+   const key=availabilityKey(entry.date,time);
+   if(availabilityOccupied(entry.date,time)||!!(set.manualCrossed&&set.manualCrossed[key])){
+    const width=ctx.measureText(time).width+10;
+    ctx.beginPath();
+    ctx.lineWidth=1.7;
+    ctx.moveTo(x-width/2,y-17);
+    ctx.lineTo(x+width/2,y-17);
+    ctx.stroke();
+   }
+  });
+ });
+}
 function renderClients(){const filtered=records.filter(r=>recordFilter==='all'||(recordFilter==='done'?!!r.done:!r.done));const names=[...new Set(filtered.map(r=>r.name).filter(Boolean))].sort((a,b)=>a.localeCompare(b,'uk'));main.innerHTML='<h2>Клієнти</h2><label for="clientsFilter">Фільтр записів</label><select id="clientsFilter" style="width:100%;margin:8px 0"><option value="all">Усі записи</option><option value="pending">Просто запис</option><option value="done">Виконано</option></select><div id="clientsList"></div>';const select=document.querySelector('#clientsFilter');select.value=recordFilter;select.onchange=()=>{recordFilter=select.value;renderClients()};document.querySelector('#clientsList').innerHTML=names.map(n=>{const visits=filtered.filter(r=>r.name===n).sort((a,b)=>(a.day+a.time).localeCompare(b.day+b.time));const allVisits=records.filter(r=>r.name===n).sort((a,b)=>(a.day+a.time).localeCompare(b.day+b.time));const completed=allVisits.filter(r=>r.done);const lastDone=completed[completed.length-1];return '<article><b>'+esc(n)+'</b><p>Записів за фільтром: '+visits.length+' · Усього: '+allVisits.length+'</p><p>Останній виконаний візит: '+(lastDone?esc(lastDone.day.split('-').reverse().join('.'))+' о '+esc(lastDone.time):'ще не було')+'</p>'+visits.map(r=>'<p style="margin:7px 0">📅 '+esc(r.day.split('-').reverse().join('.'))+' о '+esc(r.time)+(r.done?' · Виконано':' · Просто запис')+'</p>').join('')+'</article>'}).join('')||'<article>Клієнтів за цим фільтром немає</article>';}function renderDayRecords(){const el=document.querySelector('#list');if(!el)return;let filter=document.querySelector('#recordFilter');if(activeTab!=='calendar'&&!filter){filter=document.createElement('select');filter.id='recordFilter';filter.style.cssText='width:100%;padding:10px;margin:8px 0;border:1px solid #dce5d2;border-radius:10px;background:#fff';filter.innerHTML='<option value="all">Усі записи</option><option value="pending">Просто запис</option><option value="done">Виконано</option>';filter.value=recordFilter;filter.onchange=()=>{recordFilter=filter.value;renderDayRecords()};el.parentNode.insertBefore(filter,el)}if(filter)filter.value=recordFilter;el.innerHTML=records.filter(r=>r.day===day&&(recordFilter==='all'||(recordFilter==='done'?!!r.done:!r.done))).sort((a,b)=>a.time.localeCompare(b.time)).map(r=>`<article><b>${esc(r.time)} · ${esc(r.name)}</b><p>${[r.service?esc(r.service):'',r.price!==''&&r.price!=null?esc(r.price)+' грн':''].filter(Boolean).join(' · ')}</p><button onclick="editRecord('${r.id}')">Редагувати</button> <button onclick="done('${r.id}')">${r.done?'Виконано ✓':'Завершити'}</button> <button onclick="removeRecord('${r.id}')">Видалити</button></article>`).join('')||'Записів немає'}
 function renderCalendar(){const [yy,mm]=day.split('-').map(Number);const first=new Date(yy,mm-1,1);const offset=(first.getDay()+6)%7;const days=new Date(yy,mm,0).getDate();const today=localDay(new Date());let cells='<div class="weekday">Пн</div><div class="weekday">Вт</div><div class="weekday">Ср</div><div class="weekday">Чт</div><div class="weekday">Пт</div><div class="weekday">Сб</div><div class="weekday">Нд</div>';for(let i=0;i<offset;i++)cells+='<div></div>';for(let d=1;d<=days;d++){const ds=yy+'-'+String(mm).padStart(2,'0')+'-'+String(d).padStart(2,'0');const dayRecords=records.filter(r=>r.day===ds&&(recordFilter==='all'||(recordFilter==='done'?!!r.done:!r.done)));const hasDone=dayRecords.some(r=>!!r.done);const hasPending=dayRecords.some(r=>!r.done);const dots=(hasDone?'<i class="dot done"></i>':'')+(hasPending?'<i class="dot pending"></i>':'');cells+=`<button class="${ds===day?'selected ':''}${ds===today?'today':''}" onclick="selectCalendarDay('${ds}')">${d}${dots?'<span class="dot-row">'+dots+'</span>':''}</button>`}main.innerHTML='<h2>Календар</h2><article><label for="calendarFilter">Фільтр записів</label><select id="calendarFilter" style="width:100%;margin:8px 0"><option value="all">Усі записи</option><option value="pending">Просто запис</option><option value="done">Виконано</option></select><div class="month-head"><button onclick="moveMonth(-1)">‹</button><b>'+first.toLocaleDateString('uk-UA',{month:'long',year:'numeric'})+'</b><button onclick="moveMonth(1)">›</button></div><div class="month-grid">'+cells+'</div><p style="font-size:13px"><span style="color:#43864c">●</span> Виконано &nbsp; <span style="color:#d84b4b">●</span> Просто запис</p><p style="font-size:12px;color:#718064">Крапка показує наявність записів цього статусу: декілька виконаних — одна зелена, декілька невиконаних — одна червона.</p></article><h3>Записи на '+day.split('-').reverse().join('.')+'</h3><div id="list"></div>';const calendarFilter=document.querySelector('#calendarFilter');calendarFilter.value=recordFilter;calendarFilter.onchange=()=>{recordFilter=calendarFilter.value;renderCalendar()};renderDayRecords()}
 function selectCalendarDay(d){day=d;renderCalendar()}
