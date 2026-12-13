@@ -25,7 +25,6 @@
  <circle cx="208" cy="1702" r="108"/>
  <path d="M316 617 H895 M316 884 H895 M316 1151 H895 M316 1425 H895 M316 1702 H895"/>
  <path d="M895 617h1 M895 884h1 M895 1151h1 M895 1425h1 M895 1702h1" stroke-width="9" stroke-linecap="round"/>
- <circle cx="540" cy="1830" r="2"/>
  <path d="M330 1925 A210 210 0 0 1 750 1925"/>
 </g>
 <text x="540" y="345" text-anchor="middle" fill="#fff" font-family="Montserrat,sans-serif" font-size="58" font-weight="300" letter-spacing="11">ВІЛЬНІ ВІКОНЦЯ</text>
