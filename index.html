@@ -166,10 +166,13 @@ async function connectLashAccount(session){
  authWorking=true;
  try{
   lashUser=session.user;
+  const previousAccount=localStorage.getItem('lash-bound-user');
+  const sameAccount=!previousAccount||previousAccount===lashUser.id;
   syncLabel('Завантажуємо спільні дані…');
   const {data,error}=await lashSupabase.from('lash_app_data').select('payload,updated_at').eq('user_id',lashUser.id).maybeSingle();
   if(error)throw error;
-  const local=cloudPayload();
+  const local=sameAccount?cloudPayload():{records:[],reminders:[1440,120],clientReminderText:'Нагадування: {ім’я} — через 2 дні буде місяць від останнього відвідування.',availabilitySets:[],appState:{}};
+  localStorage.setItem('lash-bound-user',lashUser.id);
   if(data&&data.payload){
    const cloud=data.payload;
    const merged={
@@ -189,7 +192,7 @@ async function connectLashAccount(session){
   }
   if(lashChannel)await lashSupabase.removeChannel(lashChannel);
   lashChannel=lashSupabase.channel('lash-data-'+lashUser.id)
-   .on('postgres_changes',{event:'UPDATE',schema:'public',table:'lash_app_data',filter:'user_id=eq.'+lashUser.id},payload=>{
+   .on('postgres_changes',{event:'*',schema:'public',table:'lash_app_data',filter:'user_id=eq.'+lashUser.id},payload=>{
     const incoming=payload.new&&payload.new.payload;
     if(!incoming)return;
     if(JSON.stringify(incoming)!==JSON.stringify(cloudPayload())){
@@ -206,8 +209,8 @@ async function connectLashAccount(session){
   syncLabel('☁️ Синхронізовано · '+(session.user.email||'спільний акаунт'));
  }catch(e){
   console.error(e);
-  syncLabel('Помилка синхронізації: '+(e.message||'перевір інтернет'));
-  renderAuth('Не вдалося завантажити дані. Спробуй ще раз.');
+  syncLabel('Немає зв’язку з хмарою — показуємо локальні дані');
+  if(lashUser){appStarted=true;show(activeTab);syncPush()}else renderAuth('Не вдалося завантажити дані. Спробуй ще раз.');
  }finally{authWorking=false}
 }
 let lashAuthMode='signin';
@@ -255,9 +258,10 @@ async function lashSignOut(){
 }
 const lashOriginalShow=show;
 const lashAuthSubscription=lashSupabase.auth.onAuthStateChange((event,session)=>{
- if(session&&session.user){setTimeout(()=>connectLashAccount(session),0)}
+ if((event==='SIGNED_IN'||event==='INITIAL_SESSION')&&session&&session.user){setTimeout(()=>connectLashAccount(session),0)}
  else if(event==='SIGNED_OUT'){lashUser=null;appStarted=false;renderAuth()}
 });
+window.addEventListener('online',()=>{if(lashUser)connectLashAccount({user:lashUser})});
 (async()=>{
  const {data,error}=await lashSupabase.auth.getSession();
  if(error){renderAuth('Не вдалося перевірити сесію.');return}
