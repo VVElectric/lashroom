@@ -55,7 +55,7 @@ async function drawAvailabilityImage(set){
  if(!canvas)return;
  const ctx=canvas.getContext('2d');
  const bg=new Image();
- bg.src=new URL('./availability-template.svg',document.baseURI).href+'?v=22';
+ bg.src=new URL('/lashroom/availability-template.svg',location.origin).href+'?v=23';
  try{await new Promise((resolve,reject)=>{bg.onload=resolve;bg.onerror=()=>reject(Error('Файл шаблону недоступний'))});}
  catch(e){const status=document.querySelector('#availabilityImage');if(status)status.insertAdjacentHTML('afterbegin','<p style="color:#a33">Не вдалося завантажити шаблон. Перевір інтернет і онови сторінку.</p>');return;}
  const baseW=1080,baseH=1920,scale=2;
