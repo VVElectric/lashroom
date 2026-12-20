@@ -114,7 +114,7 @@ const lashSupabase=supabase.createClient(
  'sb_publishable_DtsqowrcU67_VuPqG4u7CQ_uDeZKzJH',
  {auth:{persistSession:true,autoRefreshToken:true,detectSessionInUrl:true}}
 );
-let lashUser=null,lashChannel=null,cloudSaveTimer=null,appStarted=false,authWorking=false;
+let lashUser=null,lashChannel=null,cloudSaveTimer=null,cloudPollTimer=null,lastCloudUpdatedAt=0,appStarted=false,authWorking=false;
 function syncLabel(message){const el=document.querySelector('#syncIndicator');if(el)el.textContent=message}
 function cloudPayload(){
  return {
@@ -152,18 +152,42 @@ function queueCloudSave(){
  if(!lashUser)return;
  clearTimeout(cloudSaveTimer);
  cloudSaveTimer=setTimeout(async()=>{
+  const saveUser=lashUser;
+  const updatedAt=new Date().toISOString();
   try{
    const payload=cloudPayload();
    const {error}=await lashSupabase.from('lash_app_data').upsert({
-    user_id:lashUser.id,payload,updated_at:new Date().toISOString()
+    user_id:saveUser.id,payload,updated_at:updatedAt
    },{onConflict:'user_id'});
    if(error)throw error;
+   lastCloudUpdatedAt=Math.max(lastCloudUpdatedAt,Date.parse(updatedAt)||0);
+   cloudSaveTimer=null;
    syncLabel('☁️ Синхронізовано');
   }catch(e){
+   cloudSaveTimer=null;
    console.error('Lashroom cloud sync:',e);
    syncLabel('Немає зв’язку з хмарою — дані залишилися на цьому телефоні');
   }
  },500);
+}
+async function refreshCloudData(){
+ if(!lashUser||!appStarted||!navigator.onLine||cloudSaveTimer)return;
+ try{
+  const {data,error}=await lashSupabase.from('lash_app_data').select('payload,updated_at').eq('user_id',lashUser.id).maybeSingle();
+  if(error)throw error;
+  if(!data||!data.payload)return;
+  const remoteTime=Date.parse(data.updated_at||'')||0;
+  if(remoteTime>lastCloudUpdatedAt&&JSON.stringify(data.payload)!==JSON.stringify(cloudPayload())){
+   lastCloudUpdatedAt=remoteTime;
+   applyCloudPayload(data.payload);
+   syncLabel('☁️ Отримано зміни з іншого телефона');
+  }else if(remoteTime>lastCloudUpdatedAt){
+   lastCloudUpdatedAt=remoteTime;
+  }
+ }catch(e){
+  console.warn('Lashroom cloud refresh:',e);
+  syncLabel('Перевіряємо зв’язок із хмарою…');
+ }
 }
 async function connectLashAccount(session){
  if(authWorking)return;
@@ -177,6 +201,7 @@ async function connectLashAccount(session){
   if(error)throw error;
   const local=sameAccount?cloudPayload():{records:[],reminders:[1440,120],clientReminderText:'Нагадування: {ім’я} — через 2 дні буде місяць від останнього відвідування.',availabilitySets:[],};
   localStorage.setItem('lash-bound-user',lashUser.id);
+  lastCloudUpdatedAt=Date.parse(data?.updated_at||'')||0;
   if(data&&data.payload){
    const cloud=data.payload;
    const merged={
@@ -197,13 +222,26 @@ async function connectLashAccount(session){
   lashChannel=lashSupabase.channel('lash-data-'+lashUser.id)
    .on('postgres_changes',{event:'*',schema:'public',table:'lash_app_data',filter:'user_id=eq.'+lashUser.id},payload=>{
     const incoming=payload.new&&payload.new.payload;
-    if(!incoming)return;
+    if(!incoming||cloudSaveTimer)return;
+    const remoteTime=Date.parse(payload.new.updated_at||'')||0;
     if(JSON.stringify(incoming)!==JSON.stringify(cloudPayload())){
-     clearTimeout(cloudSaveTimer);
+     lastCloudUpdatedAt=Math.max(lastCloudUpdatedAt,remoteTime);
      applyCloudPayload(incoming);
      syncLabel('☁️ Отримано зміни з іншого телефона');
+    }else if(remoteTime>lastCloudUpdatedAt)lastCloudUpdatedAt=remoteTime;
+   }).subscribe(status=>{
+    if(status==='SUBSCRIBED'){
+     syncLabel('☁️ Синхронізовано · '+(lashUser?.email||'спільний акаунт'));
+     refreshCloudData();
+    }else if(status==='CHANNEL_ERROR'||status==='TIMED_OUT'||status==='CLOSED'){
+     syncLabel('☁️ Realtime недоступний — працює резервна синхронізація');
     }
-   }).subscribe();
+   });
+  if(cloudPollTimer)clearInterval(cloudPollTimer);
+  cloudPollTimer=setInterval(refreshCloudData,4000);
+  document.addEventListener('visibilitychange',()=>{
+   if(!document.hidden)refreshCloudData();
+  });
   document.querySelector('#appMenu').style.display='flex';
   document.querySelector('.menu-dots').style.display='block';
   appStarted=true;
